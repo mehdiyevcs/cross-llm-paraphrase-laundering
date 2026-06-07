@@ -1,0 +1,32 @@
+[project]
+name = "cross-llm-paraphrase-laundering-fnd"
+version = "1.0.0"
+description = "Reproduction code for 'Cross-LLM Paraphrase Laundering: A Register-Controlled Evaluation of Fake-News Detectors'."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [
+  { name = "Jalal Mehdiyev" },
+  { name = "Ramiz Alguliyev" },
+]
+keywords = ["fake-news-detection", "paraphrase-attack", "register-confounding", "llm"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# Pragmatic set for research code: pyflakes, pycodestyle, import sorting,
+# pyupgrade, bugbear, comprehensions. We deliberately allow `print` (T20),
+# long pipeline functions, and "magic" numeric constants, which are normal
+# in experiment scripts.
+select = ["F", "E", "W", "I", "UP", "B", "C4"]
+# E501: long lines are tolerated; ruff format wraps what it can.
+# E402: scripts insert the repo root on sys.path before importing `src`,
+#       so module-level imports intentionally follow that bootstrap.
+# B905: explicit zip(strict=) not required (kept for behavioural parity).
+ignore = ["E501", "E402", "B905"]

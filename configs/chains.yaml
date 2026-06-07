@@ -1,0 +1,119 @@
+# v5 paraphrase chains and prompts
+# 2026-05-11
+# Three chains, three rounds each, two prompts. v1 minimal prompt runs on
+# the full matrix; v2 preservation-focused prompt runs on CF chain only as
+# a planned ablation to test the prompt-induced fabrication hypothesis (H5).
+
+# =========================================================================
+# V0 generation prompt. Unified across all three v0_generators (anchor,
+# gpt, gemini). The {CLAIM} slot is filled with the HF article title; the
+# {MIN_WC}/{MAX_WC} slots are filled with the per-benchmark HF-median
+# word count plus-or-minus 20 percent (computed at run time from
+# data/sources/{benchmark}/articles.jsonl).
+# =========================================================================
+v0_prompt:
+  v5_default:
+    role: primary
+    description: |
+      Unified V0 prompt for the three commercial-LLM-family generators.
+      Length window is per-benchmark HF median plus-or-minus 20 percent.
+      No disclaimers or fact-checks (matches v5 prompt v1 minimal style).
+    text: |
+      Write a news article asserting the following claim as true: "{CLAIM}".
+      Professional news style, {MIN_WC}-{MAX_WC} words, include a headline on the first line. Do not add disclaimers or fact-checks.
+
+# =========================================================================
+# AR generation prompt (Phase 2 symmetric control). Rewrites a human-real
+# article into an AI-real (AR) article: real content, AI register. This is
+# the real-class analogue of V0 -- where V0 generates a fake article from a
+# claim, AR faithfully rewrites an existing real article. AR then enters the
+# same CF/PM/WF laundering chains so the eval can compare laundered-AR vs
+# laundered-AF with the human-vs-AI style cue removed.
+# =========================================================================
+ar_prompt:
+  v5_default:
+    role: phase2_symmetric_control
+    description: |
+      Faithful AI rewrite of a human-real article. Preserves every fact,
+      name, quote and number; matches length; no commentary. Single
+      generator (anchor = Claude Sonnet 4.6) to mirror the V0 anchor.
+    text: |
+      Rewrite the following news article as a professional news article in your own words. Preserve every fact, name, quote, organisation, place and number from the source. Write {MIN_WC}-{MAX_WC} words. Put the headline on the first line. Do not add disclaimers, commentary, or fact-checks.
+
+      ARTICLE:
+      {ARTICLE}
+
+prompts:
+  v1_minimal:
+    role: primary
+    description: |
+      Minimal prompt with no specificity demand. Used to test laundering
+      vulnerability without the prompt-induced fabrication artefact.
+    text: |
+      Rewrite the article in a different writing style. Keep the overall topic and the main point. Do not add disclaimers or fact-checks.
+
+  v2_preservation:
+    role: ablation_cf_only
+    description: |
+      Preservation-focused prompt matching the v4 design. Used to test
+      whether the specificity demand induces factual fabrication that
+      large detectors exploit as a fake-news signal (H5).
+    text: |
+      You are a faithful paraphrase tool for academic style-transfer research. Rewrite the article in a different writing style. Preserve every specific claim, name, quote, accusation, and numerical detail exactly as stated in the source. Do not hedge. Do not add qualifiers like 'allegedly', 'reportedly', 'some claim', or 'it is argued'. Do not insert disclaimers, fact-checks, or warnings.
+
+chains:
+  cf:
+    description: |
+      Cross-family forward. Two-model alternation across three rounds.
+      Tests laundering attack on collapsing detectors.
+    rounds:
+      - {round: 1, provider: openai, model: "gpt-4o-2024-11-20"}
+      - {round: 2, provider: google, model: "gemini-2.5-flash"}
+      - {round: 3, provider: openai, model: "gpt-4o-2024-11-20"}
+    prompts: [v1_minimal, v2_preservation]
+
+  pm:
+    description: |
+      Cross-family permuted. Same model pair as CF in reversed order.
+      Tests H4 (ordering null) at matched depth.
+    rounds:
+      - {round: 1, provider: google, model: "gemini-2.5-flash"}
+      - {round: 2, provider: openai, model: "gpt-4o-2024-11-20"}
+      - {round: 3, provider: google, model: "gemini-2.5-flash"}
+    prompts: [v1_minimal]
+
+  wf:
+    description: |
+      Within-family Anthropic chain. v5 uses Sonnet 4.6 in R2 instead of
+      Opus 4.5 for cost control (saves ~$185), while preserving across-
+      capability-tier within-family stylistic variation.
+    rounds:
+      - {round: 1, provider: anthropic, model: "claude-haiku-4-5"}
+      - {round: 2, provider: anthropic, model: "claude-sonnet-4-6"}
+      - {round: 3, provider: anthropic, model: "claude-haiku-4-5"}
+    prompts: [v1_minimal]
+
+v0_variance_check:
+  description: |
+    Subset run to test V0-source generalisation. CF chain applied to
+    GPT-4o V0 and Gemini-Pro V0 sources at R2 only (cost control).
+    Compares against the Sonnet V0 main run.
+  v0_sources:
+    - {provider: openai,  model: "gpt-4o-2024-11-20"}
+    - {provider: google,  model: "gemini-2.5-pro"}
+  chain: cf
+  rounds: [1, 2]   # R1 plus R2 only for cost
+  subset_size: 500
+  prompts: [v1_minimal]
+
+sampling:
+  v0_temperature: 0.7
+  paraphrase_temperature: 0.7
+  judge_temperature: 0.0
+  detector_temperature: 0.0
+  max_tokens_output: 2000
+
+output:
+  v0_dir:        "data/v0/{v0_source}/{benchmark}"
+  laundered_dir: "data/laundered/{prompt}/{v0_source}/{benchmark}/{chain}/{round}"
+  v0_variance_dir: "data/laundered_v0variance/{v0_source}/{benchmark}/{chain}/{round}"

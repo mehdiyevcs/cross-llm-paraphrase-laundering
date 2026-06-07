@@ -1,0 +1,125 @@
+# v5 datasets configuration
+# 2026-05-11 initial v5 trio: fakenewsnet, nelagt2022, coaid
+# 2026-05-12 v5b candidate trio: welfake, gossipcop, ifnd
+# 2026-05-12 v5c candidate trio: welfake, recovery, ifnd
+# 2026-05-12 v5d FINAL trio:    welfake, gossipcop, ifnd (user decision)
+#   Per-benchmark target: 1000 real + 1000 fake.
+#   Rationale (raw-data audit, 2026-05-12):
+#     - WELFake (Verma et al. 2021), single Kaggle CSV, full body text;
+#       upstream label inverted to v5 0=real, 1=fake.
+#     - GossipCop (Shu et al. 2020) from the pre-crawled HuggingFace mirror
+#       Jinyan1/GossipCop (HF.parquet 4084 fake, HR.parquet 8168 real);
+#       avoids the URLs-only KaiDMML upstream and the multi-day crawler.
+#     - IFND (Sharma & Sharma 2022) is structurally claim-level (median
+#       Statement 12 words, max 54). The v5 250-word article-level floor is
+#       relaxed to 15 words for IFND only; at floor=15 the pool clears
+#       1000+1000 (real=7601, fake=6653). All other v5 invariants apply.
+
+defaults:
+  sample_seed: 42
+  n_real: 1000
+  n_fake: 1000
+  splits:
+    train: 0.70
+    val:   0.10
+    test:  0.20
+  length_filter:
+    min_words: 250
+    max_words: 1500
+  preprocessing:
+    strip_urls: true
+    strip_publisher: true
+    publisher_token: "[PUB]"
+    strip_dateline: true
+    normalise_whitespace: true
+  output:
+    sources_dir:  "data/sources/{benchmark}"
+    manifest:     "data/sources/{benchmark}/manifest.json"
+    articles:     "data/sources/{benchmark}/articles.jsonl"
+    train_split:  "data/sources/{benchmark}/splits/train.jsonl"
+    val_split:    "data/sources/{benchmark}/splits/val.jsonl"
+    test_split:   "data/sources/{benchmark}/splits/test.jsonl"
+
+datasets:
+  welfake:
+    domain: general_news_ensemble
+    label_field: label
+    # Upstream WELFake encodes 1=real, 0=fake (per Verma et al. 2021).
+    # The fetcher inverts to the internal v5 convention: 0=real, 1=fake.
+    upstream_label_map: {real: 1, fake: 0}
+    label_map: {real: 0, fake: 1}
+    fetch:
+      method: single_csv
+      file: "Experiment/data/WELFake/WELFake_Dataset.csv"
+      source: "Kaggle"
+      reference_doi: "10.5281/zenodo.4561253"
+    fields:
+      article_text: text
+      title: title
+    notes: |
+      WELFake (Verma, Mishra, Gandhi 2021). Ensemble of four corpora
+      (Kaggle FakeNews, McIntire, Reuters/ISOT, BuzzFeed); ~72K rows
+      total. Single CSV. General news (political, finance, lifestyle).
+      Full body text included. Internal label convention is the v5
+      project-wide 0=real, 1=fake; the fetcher inverts the upstream
+      encoding.
+
+  gossipcop:
+    domain: entertainment_gossip
+    sources: [gossipcop]
+    label_field: label_class
+    label_map: {real: 0, fake: 1}
+    fetch:
+      method: parquet_mirror
+      fake_parquet: "Experiment/data/GossipCop/gossipcop_fake.parquet"
+      real_parquet: "Experiment/data/GossipCop/gossipcop_real.parquet"
+      source: "Jinyan1/GossipCop on HuggingFace (pre-crawled mirror of Shu et al. 2020)"
+    fields:
+      article_text: text
+      title: title
+    notes: |
+      GossipCop subset of FakeNewsNet (Shu et al. 2020), entertainment /
+      celebrity domain. Pre-crawled bodies from Jinyan1/GossipCop on HF:
+      4084 fake + 8168 real total. After v5 preprocessing and the
+      250-1500 word filter, ~2632 fake + ~5160 real remain; sampled to
+      1000+1000 stratified on length quartile.
+
+  ifnd:
+    domain: indian_news
+    # IFND is structurally claim-level. The 250-word article-level floor is
+    # relaxed to 15 words for IFND only (claim-style, not article-style).
+    min_words_override: 15
+    label_field: Label
+    # IFND label values vary by mirror; the fetcher accepts any of
+    # {"TRUE", "FALSE"}, {"Genuine", "Fake"}, {0, 1}. Normalised to v5
+    # internal 0=real, 1=fake.
+    label_map: {real: 0, fake: 1}
+    fetch:
+      method: single_csv
+      file: "Experiment/data/IFND/IFND.csv"
+      source: "Kaggle"
+      reference: "Sharma & Sharma 2022"
+    fields:
+      article_text: Statement
+      title: null   # IFND statements often contain the headline inline
+      category: Category
+      date: Date
+    sampling:
+      stratify_on: [length_quartile]
+    notes: |
+      Indian Fake News Dataset (Sharma & Sharma 2022). Single CSV from
+      Kaggle. Statement field doubles as title and body. Many rows are
+      claim-style and short; expect heavy attrition under the 250-word
+      filter. If <1000 per label remain after filter, the fetcher logs
+      this and falls back to N=available, requiring a pre-reg deviation
+      entry.
+
+reporting:
+  required_per_benchmark:
+    - effective_n_real
+    - effective_n_fake
+    - length_distribution
+    - excluded_count_by_reason
+    - source_distribution
+    - topic_distribution_if_applicable
+  manifest_format: json_lines

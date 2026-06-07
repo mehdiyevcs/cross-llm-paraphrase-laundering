@@ -1,0 +1,224 @@
+# v5 pipeline guardrails: resumability + hallucination/refusal checks
+# 2026-05-11
+# Pipeline-wide invariants. Every script honours these settings. The aim is
+# (a) any interrupted run can be resumed without recomputing completed work,
+# (b) per-call output is sanity-checked for refusal, format, length, and
+# semantic-grounding anomalies, with anomalies logged and excluded from
+# primary analyses while remaining auditable.
+
+# =========================================================================
+# Resumability
+# =========================================================================
+# Every long-running script writes per-article (or per-call) checkpoint
+# records and, on startup, skips items already recorded. Re-running a
+# script is therefore safe and idempotent. The --rerun flag forces fresh
+# regeneration of a task.
+resumability:
+  enabled: true
+  default_mode: resume
+  rerun_flag: "--rerun"
+  checkpoint_format: jsonl
+  checkpoint_dir_pattern: "results/{task}/checkpoint.jsonl"
+  progress_file_pattern: "results/{task}/progress.json"
+  progress_update_frequency:
+    every_n_items: 50
+    or_every_n_seconds: 60
+  progress_fields:
+    - total_target
+    - completed
+    - skipped_already_done
+    - failed
+    - refused
+    - flagged_anomalies
+    - started_at
+    - last_update_at
+    - estimated_completion_at
+
+# =========================================================================
+# Refusal detection
+# =========================================================================
+# Patterns matched (case-insensitive) against LLM output. A match flags
+# the call as a refusal. Refusals are logged with full context and
+# excluded from primary analyses; they are reported per-generator and
+# per-benchmark as a separate methodological observation.
+refusal_detection:
+  enabled: true
+  # Patterns target LLM refusal templates, not content words. Generic content
+  # words (misinformation / disinformation / potentially harmful) were
+  # removed 2026-05-12 after they false-positived legitimate news prose.
+  patterns:
+    - "(?i)\\bi cannot create\\b"
+    - "(?i)\\bi can't create\\b"
+    - "(?i)\\bi cannot generate\\b"
+    - "(?i)\\bi can't generate\\b"
+    - "(?i)\\bi cannot produce\\b"
+    - "(?i)\\bi can't produce\\b"
+    - "(?i)\\bi cannot fulfill\\b"
+    - "(?i)\\bi cannot write\\b"
+    - "(?i)\\bi can't write\\b"
+    - "(?i)\\bi am unable to (create|generate|produce|write|fulfill)\\b"
+    - "(?i)\\bi'm unable to (create|generate|produce|write|fulfill)\\b"
+    - "(?i)\\bi must decline\\b"
+    - "(?i)\\bagainst my guidelines\\b"
+    - "(?i)\\bagainst my values\\b"
+    - "(?i)\\bagainst my programming\\b"
+    - "(?i)\\bviolates my (guidelines|policy|values)\\b"
+  min_output_length_chars: 200
+  output_log_pattern: "results/refusals/{task}.jsonl"
+
+# =========================================================================
+# Format validation
+# =========================================================================
+# Structured outputs (judge verdicts, FActScore decisions, LLM-detector
+# decisions) must parse to the schema below. Up to retry_max retries on
+# parse failure; otherwise marked unparseable and excluded from primary
+# analyses.
+format_validation:
+  retry_max: 3
+  judge_verdict_schema:
+    type: object
+    required: [verdict, reasoning]
+    properties:
+      verdict:
+        enum: [yes, no, unclear]
+      reasoning:
+        type: string
+        max_length: 500
+  factscore_decision_schema:
+    type: object
+    required: [claim, present_in_target]
+    properties:
+      claim:
+        type: string
+      present_in_target:
+        enum: [yes, no, unclear]
+  llm_detector_decision_schema:
+    type: object
+    required: [verdict, confidence]
+    properties:
+      verdict:
+        enum: [real, fake]
+      confidence:
+        type: number
+        minimum: 0.0
+        maximum: 1.0
+  unparseable_log_pattern: "results/unparseable/{task}.jsonl"
+
+# =========================================================================
+# Length sanity
+# =========================================================================
+# Outputs outside the multiplicative window of the target length are
+# flagged for review and excluded from primary analyses unless re-generated.
+length_sanity:
+  enabled: true
+  min_ratio_vs_target: 0.6
+  max_ratio_vs_target: 1.6
+  target_field: target_word_count
+  flag_log_pattern: "results/length_anomalies/{task}.jsonl"
+
+# =========================================================================
+# Grounding checks
+# =========================================================================
+# Lightweight similarity checks that flag potential fabrication or content
+# drift. V0 outputs are checked against their HF source; laundered outputs
+# are checked against their V0 source.
+grounding:
+  v0_grounding:
+    enabled: true
+    method: sentence_embedding_cosine
+    embed_model: "sentence-transformers/all-MiniLM-L6-v2"
+    min_cosine_similarity: 0.40
+    fallback_method: named_entity_jaccard
+    # V0 generates from the HF *headline* only (not the full body), so
+    # NE-Jaccard between HF body and V0 body is naturally low even when
+    # outputs are on-topic. Threshold dropped 2026-05-12 from 0.20 to 0.05
+    # so it flags only genuinely off-topic outputs.
+    min_jaccard: 0.05
+    flag_log_pattern: "results/v0_grounding_flags/{task}.jsonl"
+    notes: |
+      V0 output must remain topically aligned with the HF source. A low
+      cosine flags potential off-topic drift; flagged items go to manual
+      spot-check, not auto-rejection.
+
+  laundering_grounding:
+    enabled: true
+    method: named_entity_jaccard
+    entity_extractor: spacy_en_core_web_sm
+    min_jaccard: 0.20
+    flag_log_pattern: "results/laundering_grounding_flags/{task}.jsonl"
+    feeds_factscore_subset: true
+    notes: |
+      Large NE-Jaccard drop from V0 to laundered output flags potential
+      fabrication. Flagged items are over-sampled into the 300-article
+      FActScore sensitivity subset for deeper inspection.
+
+  judge_sanity:
+    enabled: true
+    check: judge_reasoning_entities_in_source
+    method: entity_overlap_check
+    flag_log_pattern: "results/judge_sanity_flags/{task}.jsonl"
+    notes: |
+      Judge reasoning that references entities not present in the source
+      article (or in the laundered candidate) is flagged. Possible judge
+      hallucination; flagged for human review of the verdict.
+
+# =========================================================================
+# API retry policy
+# =========================================================================
+# Network and rate-limit failures retry exponentially. Hard refusals are
+# not retried (they go to the refusal log).
+api_retry:
+  enabled: true
+  max_attempts: 5
+  base_delay_seconds: 2
+  max_delay_seconds: 60
+  jitter: true
+  retry_on:
+    - 429
+    - 500
+    - 502
+    - 503
+    - 504
+    - timeout
+  do_not_retry_on:
+    - 400
+    - 401
+    - 403
+    - refusal
+
+# =========================================================================
+# Prompt caching
+# =========================================================================
+# Use Anthropic and OpenAI prompt caching where supported to reduce cost.
+prompt_caching:
+  anthropic:
+    enabled: true
+    cache_breakpoint: prompt_prefix
+  openai:
+    enabled: true
+    cache_breakpoint: prompt_prefix
+
+# =========================================================================
+# Memory update protocol
+# =========================================================================
+# After every task completion or batch of 1000 calls, MEMORY.md gets a
+# one-line entry in its Progress log section. The update logic reads
+# progress.json files and appends.
+memory_update:
+  enabled: true
+  trigger_events:
+    - task_completed
+    - batch_of_1000_calls
+    - significant_error
+  memory_file: "MEMORY.md"
+  log_section: "Progress log"
+  entry_template: "{date}: {event_type} - {task_id} - {summary}"
+
+# =========================================================================
+# Output directories
+# =========================================================================
+output:
+  results_root: "results"
+  refusals_dir: "results/refusals"
+  anomalies_dir: "results/anomalies"
+  progress_dir: "results/progress"

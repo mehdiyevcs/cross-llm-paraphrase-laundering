@@ -1,0 +1,23 @@
+# secrets
+.env
+*.key
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# os
+.DS_Store
+Thumbs.db
+
+# generated artifacts (regenerate with the pipeline; not part of this code-only repo)
+data/
+results/
+logs/
+*.safetensors
+*.bin
+*.pt

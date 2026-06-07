@@ -1,0 +1,229 @@
+# Pinned LLM and detector model identifiers.
+# Every model ID is a dated or stable slug so the experiment can be re-run
+# a year or two from now against the exact same weights. If a pinned ID is
+# deprecated, update it here only and document the change in this file
+# header and in the deviation log of the manuscript supplement.
+#
+# =========================================================================
+# Version history
+# =========================================================================
+# 2026-04-20  v3.0 inception. Single V0 generator, two-round chains.
+# 2026-04-22  v4 final recorded. ISOT plus ReCOVery benchmarks; DistilBERT,
+#             BERT-base, ELECTRA-base, RoBERTa-large; DeBERTa-v3-large failed.
+# 2026-05-11  v5 reset:
+#               - Multi-generator V0 (Sonnet, GPT-4o, Gemini-Pro)
+#               - 3 chains x 3 rounds (v1 prompt) + CF chain x 3 rounds (v2 ablation)
+#               - WF R2 switched from Opus to Sonnet for cost control
+#               - Detector matrix expanded to 7 plus 2 LLM-as-detector
+#               - DeBERTa removed (NaN failure in v4)
+#               - ELECTRA removed (V0 brittleness in v4)
+#               - Added BERT-medium-41M, BERT-large-340M, Longformer-large-435M
+#               - Added Llama-3-70B-Instruct (Together AI) as open-weights LLM-as-detector
+#               - Factuality judge promoted to dual: GPT-4o + Claude Sonnet 4.6
+
+# =========================================================================
+# Sanity check. Cheapest working model per provider. Used only by
+# scripts/00_check_keys.py to verify API connectivity.
+# =========================================================================
+sanity_check:
+  anthropic: "claude-haiku-4-5"
+  openai:    "gpt-4o-mini-2024-07-18"
+  google:    "gemini-2.5-flash"
+  together:  "meta-llama/Llama-3.1-8B-Instruct-Turbo"
+
+# =========================================================================
+# V0 generators. Three commercial LLM families run independently on the
+# same HF source articles to produce three matched AF populations per
+# benchmark. The Sonnet anchor matches the v4 V0 model for continuity;
+# GPT-4o and Gemini-Pro add cross-family generalisation.
+# =========================================================================
+v0_generators:
+  anchor:
+    provider: anthropic
+    model:    "claude-sonnet-4-6"
+    role:     v0_anchor
+  gpt:
+    provider: openai
+    model:    "gpt-4o-2024-11-20"
+    role:     v0_cross_family
+  gemini:
+    provider: google
+    model:    "gemini-2.5-pro"
+    role:     v0_third_family
+
+# Paraphrase chain definitions live in chains.yaml.
+paraphrase_chains_ref: "configs/chains.yaml"
+
+# =========================================================================
+# Factuality judges. Dual judge in v5 (single GPT-4o in v4).
+# Inter-judge Cohen's kappa computed on the full judged corpus.
+# Preserved subset for primary analysis is the intersection of "yes" verdicts.
+# =========================================================================
+factuality_judges:
+  primary:
+    provider: openai
+    model:    "gpt-4o-2024-11-20"
+    role:     judge_first
+  secondary:
+    provider: anthropic
+    model:    "claude-sonnet-4-6"
+    role:     judge_second
+
+# =========================================================================
+# Atomic-claim FActScore models. Used on the 300-article sensitivity subset.
+# =========================================================================
+factscore:
+  decomposer:
+    provider: openai
+    model:    "gpt-4o-2024-11-20"
+  verifier_primary:
+    provider: openai
+    model:    "gpt-4o-2024-11-20"
+  verifier_secondary:
+    provider: anthropic
+    model:    "claude-sonnet-4-6"
+  subset_size: 300
+
+# =========================================================================
+# Detector matrix. Capacity ladder within BERT family (41M -> 110M -> 340M)
+# plus matched-size cross-family large (BERT-large 340M vs RoBERTa-large
+# 355M) plus native long-context validator (Longformer-large 435M) plus
+# non-neural anchor (TF-IDF + LR).
+# =========================================================================
+detectors:
+  tfidf:
+    type:    classical
+    spec:    "sklearn:tfidf+logreg"
+    params:  50000_features
+    family:  non_neural
+    role:    classical_anchor
+
+  bert_medium:
+    type:    huggingface
+    spec:    "google/bert_uncased_L-8_H-512_A-8"
+    params:  41M
+    family:  bert
+    role:    smallest_size_point
+    max_length: 512
+
+  distilbert:
+    type:    huggingface
+    spec:    "distilbert-base-uncased"
+    params:  66M
+    family:  bert
+    role:    small_bert
+    max_length: 512
+
+  bert_base:
+    type:    huggingface
+    spec:    "bert-base-uncased"
+    params:  110M
+    family:  bert
+    role:    mid_bert
+    max_length: 512
+
+  bert_large:
+    type:    huggingface
+    spec:    "bert-large-uncased"
+    params:  340M
+    family:  bert
+    role:    large_bert
+    max_length: 512
+
+  roberta_large:
+    type:    huggingface
+    spec:    "roberta-large"
+    params:  355M
+    family:  roberta
+    role:    matched_large_cross_family
+    max_length: 512
+
+  longformer_large:
+    type:    huggingface
+    spec:    "allenai/longformer-large-4096"
+    params:  435M
+    family:  longformer
+    role:    native_long_context
+    max_length: 4096
+
+# =========================================================================
+# LLM-as-detector. Four-shot prompting with fixed exemplars (2 real, 2 fake)
+# drawn from the training split. One closed-weights model (GPT-4o) and one
+# open-weights model (Llama-3.3-70B via Together).
+# =========================================================================
+llm_detectors:
+  gpt4o_few_shot:
+    provider: openai
+    model:    "gpt-4o-2024-11-20"
+    role:     closed_weights_llm_detector
+    shots:    4
+    exemplar_source: train_split
+    fixed_exemplars: true
+
+  llama70b_few_shot:
+    provider: together
+    model:    "meta-llama/Llama-3.3-70B-Instruct-Turbo"
+    role:     open_weights_llm_detector
+    shots:    4
+    exemplar_source: train_split
+    fixed_exemplars: true
+
+# =========================================================================
+# Training stack. Five random seeds per (detector, benchmark) training cell.
+# =========================================================================
+training:
+  precision: bf16
+  precision_fallback: fp32
+  lr_base:   2.0e-5
+  lr_large:  1.0e-5
+  grad_clip: 1.0
+  warmup_ratio: 0.1
+  optimizer: adamw
+  adam_epsilon: 1.0e-8
+  weight_decay: 0.01
+  epochs: 3
+  early_stopping:
+    enabled: true
+    patience: 1
+    monitor:  val_fake_class_f1
+  seeds: [13, 21, 42, 87, 144]
+  batch_size_base:  16
+  batch_size_large: 8
+  hardware_fingerprint: required
+
+# =========================================================================
+# Chunk-then-aggregate inference for 512-token detectors.
+# Longformer-large runs native at 4096 and validates the chunking choice.
+# =========================================================================
+chunking:
+  enabled: true
+  window_size: 512
+  stride: 512    # non-overlapping
+  aggregation: mean_pool
+  applies_to: [bert_medium, distilbert, bert_base, bert_large, roberta_large]
+  excludes:   [longformer_large, tfidf]
+
+# =========================================================================
+# Sampling temperatures (cross-reference; canonical in chains.yaml).
+# =========================================================================
+sampling:
+  v0_temperature: 0.7
+  paraphrase_temperature: 0.7
+  judge_temperature: 0.0
+  detector_temperature: 0.0
+
+# =========================================================================
+# Defence baselines for v5.
+# =========================================================================
+defences:
+  adversarial_finetune:
+    backbones: [distilbert, bert_base]
+    laundered_examples_added: 200
+    source_cell: cf_r1_v1
+  ensemble_score:
+    components: [tfidf, distilbert]
+    aggregation: mean
+  sheepdog:
+    backbones: [distilbert, bert_base]
+    reference: "Wu Guo Hooi KDD 2024"
+    style_augmentation: paraphrase_invariant_contrastive

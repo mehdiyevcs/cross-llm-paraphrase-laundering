@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Cross-LLM Paraphrase Laundering: A Register-Controlled Evaluation of Fake-News Detectors"
+type: software
+authors:
+  - family-names: Mehdiyev
+    given-names: Jalal
+    affiliation: Azerbaijan National Academy of Sciences (ANAS)
+  - family-names: Alguliyev
+    given-names: Ramiz
+    affiliation: Azerbaijan National Academy of Sciences (ANAS)
+year: 2026
+license: MIT
+repository-code: "https://github.com/mehdiyevcs/cross-llm-paraphrase-laundering-fnd"
+keywords:
+  - fake news detection
+  - paraphrase laundering
+  - register-controlled evaluation
+  - shortcut learning
+  - large language models
+abstract: >-
+  Reproduction code for a study showing that standard fake-news detection benchmarks
+  confound writing register with veracity. Under a symmetric register control that
+  paraphrase-launders the real class through the same cross-LLM chains as the fake class,
+  transformer detector performance on WELFake collapses from roughly 99% to roughly 62%
+  AUROC, with larger models collapsing hardest; the effect is benchmark-dependent.

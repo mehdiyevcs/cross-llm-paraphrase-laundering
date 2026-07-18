@@ -7,6 +7,18 @@ Zenodo (DOI 10.5281/zenodo.4561253). Default file path:
 Upstream label encoding is 1=real, 0=fake. The fetcher inverts to the
 v5 internal convention 0=real, 1=fake.
 
+    !!! LABEL CORRECTION (revision) !!!
+    The "1=real, 0=fake" assumption above is FALSE for this corpus. In
+    WELFake_Dataset.csv upstream 0 is REAL (21,266 of 21,282 "(Reuters)"
+    articles carry upstream 0; all 6,081 hyperpartisan "Featured image via"
+    articles carry 1). This script is retained AS ORIGINALLY RUN for
+    provenance; the labels are corrected IN PLACE, without resampling, by
+    scripts/14_relabel_welfake.py. Do NOT "fix" the mapping here — changing
+    the label field re-orders the shared RNG stream in stratified_sample()
+    and would draw a different corpus, invalidating the human baseline.
+    See scripts/14_relabel_welfake.py and human_study/ for the correction and
+    its (AUROC-invariant) effect. GossipCop and IFND are unaffected.
+
 Usage:
     python scripts/11_fetch_welfake.py
     python scripts/11_fetch_welfake.py --csv Experiment/data/WELFake/WELFake_Dataset.csv
@@ -72,6 +84,10 @@ def _error(msg: str) -> None:
 def _normalise_label(upstream_label) -> int | None:
     """Upstream label space: 1=real, 0=fake. Invert to internal 0=real, 1=fake.
     Returns None for unparseable values (logged as excluded).
+
+    NOTE (revision): the "1=real, 0=fake" assumption is FALSE — upstream 0 is
+    real. This mapping is kept as-run for provenance; the corrected labels are
+    produced by scripts/14_relabel_welfake.py (in-place relabel, no resample).
     """
     if pd.isna(upstream_label):
         return None

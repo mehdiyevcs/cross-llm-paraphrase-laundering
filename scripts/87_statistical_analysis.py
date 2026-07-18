@@ -7,7 +7,11 @@ AUROC differs significantly between:
 
 Method
 ------
-  Article-level bootstrap, 1000 resamples (pre-reg sec. 12).
+  CLUSTER bootstrap over unique article ids, 2000 resamples (pre-reg sec. 12).
+  The earlier implementation resampled prediction ROWS, which treats the five
+  seed replicates of every article (and fifteen of every real article, since the
+  three V0 sources share one negative class) as independent. That understated
+  the variance and narrowed every CI by a factor of roughly 1.4 to 2.9.
   Phase 1 and Phase 2 are independent test sets (the negative class differs),
   so each AUROC is bootstrapped independently; the difference distribution is
   formed across matched bootstrap indices. Reports:
@@ -46,7 +50,7 @@ BENCHES = ["welfake", "gossipcop", "ifnd"]
 SEEDS = [13, 21, 42, 87, 144]
 CHAINS = ["cf", "pm", "wf"]
 ROUNDS = [2, 3]
-N_BOOT = 1000
+N_BOOT = 2000   # cluster bootstrap is cheap; 2000 tightens the p-value floor
 BOOT_SEED = 42
 FDR_Q = 0.05
 
@@ -68,25 +72,46 @@ def _load_predictions(root: Path, detector: str, benchmark: str) -> list[dict]:
 
 
 def _cell_arrays(rows: list[dict], chain: str, round_n: int):
-    """y_true, scores for a (chain, round) cell, v1 prompt, pooled over V0-sources."""
+    """y_true, scores, article ids for a (chain, round) cell, v1 prompt, pooled over V0-sources."""
     suffix = f"/{chain}/r{round_n}"
-    y, s = [], []
+    y, s, ids = [], [], []
     for r in rows:
         cid = r.get("eval_cell", "")
         if cid.startswith("v1_minimal/") and cid.endswith(suffix):
             y.append(int(r["true_label"]))
             s.append(float(r["score_mean"]))
-    return np.asarray(y, dtype=np.int64), np.asarray(s, dtype=np.float64)
+            ids.append(str(r["id"]))
+    return (np.asarray(y, dtype=np.int64), np.asarray(s, dtype=np.float64),
+            np.asarray(ids, dtype=object))
 
 
-def _bootstrap_auroc(y: np.ndarray, s: np.ndarray,
+def _bootstrap_auroc(y: np.ndarray, s: np.ndarray, ids: np.ndarray,
                      n_boot: int = N_BOOT, seed: int = BOOT_SEED) -> np.ndarray:
-    """n_boot bootstrap AUROC estimates via article-level resampling."""
+    """CLUSTER bootstrap: resample unique article ids, gathering all rows per drawn id.
+
+    The previous implementation resampled prediction ROWS. `_load_predictions` concatenates
+    five training seeds, and the three V0 sources share the same real articles, so the pooled
+    set holds five replicates of every fake article and fifteen of every real one. Resampling
+    rows treats those replicates as independent observations and understates the variance:
+    measured CI widening (cluster / naive) was 1.38x to 2.92x across four probe cells.
+
+    The correct unit is the article. We draw unique `id` values with replacement and take all
+    rows belonging to each drawn id, which preserves the within-article correlation induced by
+    seeds and by the shared negative class.
+    """
     rng = np.random.default_rng(seed)
-    n = len(y)
+
+    # group row indices by article id
+    order = np.argsort(ids, kind="stable")
+    ids_sorted = ids[order]
+    boundaries = np.flatnonzero(np.r_[True, ids_sorted[1:] != ids_sorted[:-1], True])
+    groups = [order[boundaries[i]:boundaries[i + 1]] for i in range(len(boundaries) - 1)]
+    n_clusters = len(groups)
+
     out = np.full(n_boot, np.nan)
     for k in range(n_boot):
-        idx = rng.integers(0, n, n)
+        pick = rng.integers(0, n_clusters, n_clusters)
+        idx = np.concatenate([groups[j] for j in pick])
         yb = y[idx]
         if len(np.unique(yb)) < 2:
             continue
@@ -116,7 +141,7 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
 
     records = []
-    print("Computing bootstrap distributions (1000 resamples per cell)...")
+    print(f"Computing CLUSTER bootstrap distributions ({N_BOOT} resamples per cell, resampling unique article ids)...")
     for det in DETECTORS:
         for b in BENCHES:
             r1 = _load_predictions(E1, det, b)
@@ -125,23 +150,23 @@ def main() -> int:
                 continue
             for chain in CHAINS:
                 for rd in ROUNDS:
-                    y2, s2 = _cell_arrays(r2, chain, rd)
+                    y2, s2, id2 = _cell_arrays(r2, chain, rd)
                     if len(y2) < 20 or len(np.unique(y2)) < 2:
                         continue
-                    boot2 = _bootstrap_auroc(y2, s2, seed=BOOT_SEED)
+                    boot2 = _bootstrap_auroc(y2, s2, id2, seed=BOOT_SEED)
                     p2 = roc_auc_score(y2, s2)
                     p2_lo, p2_hi = np.nanpercentile(boot2, [2.5, 97.5])
 
                     rec = {
                         "detector": det, "benchmark": b, "chain": chain, "round": rd,
-                        "n_p2": int(len(y2)),
+                        "n_p2": int(len(y2)), "n_p2_articles": int(len(set(id2))),
                         "p2_auroc": p2, "p2_lo": p2_lo, "p2_hi": p2_hi,
                         "p2_at_chance": bool(p2_lo <= 0.5 <= p2_hi),
                     }
 
-                    y1, s1 = _cell_arrays(r1, chain, rd)
+                    y1, s1, id1 = _cell_arrays(r1, chain, rd)
                     if len(y1) >= 20 and len(np.unique(y1)) >= 2:
-                        boot1 = _bootstrap_auroc(y1, s1, seed=BOOT_SEED)
+                        boot1 = _bootstrap_auroc(y1, s1, id1, seed=BOOT_SEED)
                         p1 = roc_auc_score(y1, s1)
                         p1_lo, p1_hi = np.nanpercentile(boot1, [2.5, 97.5])
                         diff = boot1 - boot2
@@ -150,7 +175,7 @@ def main() -> int:
                         d_lo, d_hi = np.percentile(diff, [2.5, 97.5])
                         pval = float(np.mean(diff <= 0.0))  # one-sided: P1 not > P2
                         rec.update({
-                            "n_p1": int(len(y1)),
+                            "n_p1": int(len(y1)), "n_p1_articles": int(len(set(id1))),
                             "p1_auroc": p1, "p1_lo": p1_lo, "p1_hi": p1_hi,
                             "delta": d_point, "delta_lo": d_lo, "delta_hi": d_hi,
                             "pval": pval,

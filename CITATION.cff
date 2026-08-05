@@ -1,17 +1,17 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
+message: "If you use this software, please cite the paper below."
 title: "Cross-LLM Paraphrase Laundering: A Register-Controlled Evaluation of Fake-News Detectors"
 type: software
 authors:
   - family-names: Mehdiyev
     given-names: Jalal
-    affiliation: Azerbaijan National Academy of Sciences (ANAS)
-  - family-names: Alguliyev
+    affiliation: "Institute of Information Technology, Baku, Azerbaijan; Azerbaijan Technical University, Baku, Azerbaijan"
+  - family-names: Aliguliyev
     given-names: Ramiz
-    affiliation: Azerbaijan National Academy of Sciences (ANAS)
+    affiliation: "Institute of Information Technology, Baku, Azerbaijan"
 year: 2026
 license: MIT
-repository-code: "https://github.com/mehdiyevcs/cross-llm-paraphrase-laundering-fnd"
+repository-code: "https://github.com/mehdiyevcs/cross-llm-paraphrase-laundering"
 keywords:
   - fake news detection
   - paraphrase laundering
@@ -24,3 +24,21 @@ abstract: >-
   paraphrase-launders the real class through the same cross-LLM chains as the fake class,
   transformer detector performance on WELFake collapses from roughly 99% to roughly 62%
   AUROC, with larger models collapsing hardest; the effect is benchmark-dependent.
+preferred-citation:
+  type: article
+  title: "Cross-LLM Paraphrase Laundering: A Register-Controlled Evaluation of Fake-News Detectors"
+  authors:
+    - family-names: Mehdiyev
+      given-names: Jalal
+    - family-names: Aliguliyev
+      given-names: Ramiz
+  journal: "AI"
+  publisher:
+    name: MDPI
+  year: 2026
+  volume: 7
+  issue: 8
+  start: 297
+  doi: "10.3390/ai7080297"
+  url: "https://www.mdpi.com/2673-2688/7/8/297"
+  issn: "2673-2688"

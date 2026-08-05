@@ -1,0 +1,250 @@
+{
+  "n": 338,
+  "annotators": {
+    "A": "deepseek/deepseek-chat",
+    "B": "deepinfra/meta-llama/Llama-3.3-70B-Instruct",
+    "C": "deepinfra/Qwen/Qwen2.5-72B-Instruct"
+  },
+  "primary_annotators": [
+    "A",
+    "B"
+  ],
+  "rates": {
+    "unsupported_claim_added_yes": {
+      "annotator_A": 0.3284,
+      "annotator_B": 0.0237,
+      "annotator_C": 0.0059,
+      "primary_judge": 0.1834,
+      "secondary_judge": 0.7633
+    },
+    "claims_preserved_yes": {
+      "annotator_A": 0.7899,
+      "annotator_B": 1.0,
+      "annotator_C": 0.997,
+      "primary_judge": 0.9527,
+      "secondary_judge": 0.9822
+    }
+  },
+  "controls": {
+    "positive_control_n": 60,
+    "negative_control_n": 78,
+    "sensitivity_added_detected": {
+      "A": 0.7,
+      "B": 0.0833,
+      "C": 0.0167
+    },
+    "false_add_on_clean": {
+      "A": 0.141,
+      "B": 0.0128,
+      "C": 0.0
+    }
+  },
+  "pairwise_reliability": {
+    "A-B": {
+      "unsupported_claim_added": {
+        "n": 338,
+        "raw_agreement": 0.6893,
+        "cohen_kappa": 0.0769,
+        "pabak": 0.3787,
+        "gwet_ac1": 0.5624
+      },
+      "claims_preserved": {
+        "n": 338,
+        "raw_agreement": 0.7899,
+        "cohen_kappa": 0.0,
+        "pabak": 0.5799,
+        "gwet_ac1": 0.7413
+      }
+    },
+    "A-C": {
+      "unsupported_claim_added": {
+        "n": 338,
+        "raw_agreement": 0.6775,
+        "cohen_kappa": 0.0241,
+        "pabak": 0.355,
+        "gwet_ac1": 0.5531
+      },
+      "claims_preserved": {
+        "n": 338,
+        "raw_agreement": 0.7929,
+        "cohen_kappa": 0.0221,
+        "pabak": 0.5858,
+        "gwet_ac1": 0.7442
+      }
+    },
+    "B-C": {
+      "unsupported_claim_added": {
+        "n": 338,
+        "raw_agreement": 0.9704,
+        "cohen_kappa": -0.0096,
+        "pabak": 0.9408,
+        "gwet_ac1": 0.9695
+      },
+      "claims_preserved": {
+        "n": 338,
+        "raw_agreement": 0.997,
+        "cohen_kappa": 0.0,
+        "pabak": 0.9941,
+        "gwet_ac1": 0.997
+      }
+    }
+  },
+  "annotator_vs_judge": {
+    "A": {
+      "added_vs_primary": 0.7426,
+      "added_vs_secondary": 0.4941,
+      "preserved_vs_primary": 0.8018,
+      "preserved_vs_secondary": 0.7959
+    },
+    "B": {
+      "added_vs_primary": 0.8225,
+      "added_vs_secondary": 0.2544,
+      "preserved_vs_primary": 0.9527,
+      "preserved_vs_secondary": 0.9822
+    },
+    "C": {
+      "added_vs_primary": 0.8166,
+      "added_vs_secondary": 0.2426,
+      "preserved_vs_primary": 0.9556,
+      "preserved_vs_secondary": 0.9852
+    }
+  },
+  "panel_majority_added": {
+    "added_yes": 0.0266,
+    "vs_primary": 0.8195,
+    "vs_secondary": 0.2574
+  },
+  "per_stratum": {
+    "gossipcop:agree_added": {
+      "n": 20,
+      "sampling_prob": 0.3077,
+      "added_yes": {
+        "A": 0.75,
+        "B": 0.1,
+        "C": 0.0
+      },
+      "primary_added_yes": 1.0,
+      "secondary_added_yes": 1.0
+    },
+    "gossipcop:agree_clean": {
+      "n": 31,
+      "sampling_prob": 0.0891,
+      "added_yes": {
+        "A": 0.0645,
+        "B": 0.0,
+        "C": 0.0
+      },
+      "primary_added_yes": 0.0,
+      "secondary_added_yes": 0.0
+    },
+    "gossipcop:disagree": {
+      "n": 69,
+      "sampling_prob": 0.0894,
+      "added_yes": {
+        "A": 0.2174,
+        "B": 0.0,
+        "C": 0.0
+      },
+      "primary_added_yes": 0.0145,
+      "secondary_added_yes": 0.9855
+    },
+    "ifnd:agree_added": {
+      "n": 20,
+      "sampling_prob": 0.1205,
+      "added_yes": {
+        "A": 0.7,
+        "B": 0.15,
+        "C": 0.0
+      },
+      "primary_added_yes": 1.0,
+      "secondary_added_yes": 1.0
+    },
+    "ifnd:agree_clean": {
+      "n": 21,
+      "sampling_prob": 0.0879,
+      "added_yes": {
+        "A": 0.2381,
+        "B": 0.0,
+        "C": 0.0
+      },
+      "primary_added_yes": 0.0,
+      "secondary_added_yes": 0.0
+    },
+    "ifnd:disagree": {
+      "n": 59,
+      "sampling_prob": 0.0893,
+      "added_yes": {
+        "A": 0.5085,
+        "B": 0.0339,
+        "C": 0.0169
+      },
+      "primary_added_yes": 0.0169,
+      "secondary_added_yes": 0.9831
+    },
+    "welfake:agree_added": {
+      "n": 20,
+      "sampling_prob": 0.8,
+      "added_yes": {
+        "A": 0.65,
+        "B": 0.0,
+        "C": 0.05
+      },
+      "primary_added_yes": 1.0,
+      "secondary_added_yes": 1.0
+    },
+    "welfake:agree_clean": {
+      "n": 26,
+      "sampling_prob": 0.0875,
+      "added_yes": {
+        "A": 0.1538,
+        "B": 0.0385,
+        "C": 0.0
+      },
+      "primary_added_yes": 0.0,
+      "secondary_added_yes": 0.0
+    },
+    "welfake:disagree": {
+      "n": 72,
+      "sampling_prob": 0.0892,
+      "added_yes": {
+        "A": 0.1806,
+        "B": 0.0,
+        "C": 0.0
+      },
+      "primary_added_yes": 0.0,
+      "secondary_added_yes": 1.0
+    }
+  },
+  "ipw_added_rate": {
+    "A": {
+      "gossipcop": 0.2017,
+      "ifnd": 0.4777,
+      "welfake": 0.1839,
+      "overall": 0.2828
+    },
+    "B": {
+      "gossipcop": 0.0055,
+      "ifnd": 0.0444,
+      "welfake": 0.0101,
+      "overall": 0.0193
+    },
+    "C": {
+      "gossipcop": 0.0,
+      "ifnd": 0.0105,
+      "welfake": 0.0011,
+      "overall": 0.0037
+    },
+    "judge_primary": {
+      "gossipcop": 0.0643,
+      "ifnd": 0.1663,
+      "welfake": 0.0221,
+      "overall": 0.0824
+    },
+    "judge_secondary": {
+      "gossipcop": 0.6969,
+      "ifnd": 0.7653,
+      "welfake": 0.7369,
+      "overall": 0.7318
+    }
+  }
+}
